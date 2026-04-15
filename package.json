@@ -1,0 +1,23 @@
+{
+  "name": "webkit-sandbox-postmessage-repro",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Minimal MCP app repro for Safari/WebKit postMessage source behavior in MCP Inspector",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.ts",
+    "start": "node server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "latest",
+    "@modelcontextprotocol/sdk": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "typescript": "latest"
+  }
+}

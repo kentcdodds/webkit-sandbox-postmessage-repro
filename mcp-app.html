@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebKit sandbox postMessage repro</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+      }
+      .layout {
+        display: grid;
+        gap: 12px;
+      }
+      .status {
+        font-weight: 700;
+      }
+      pre {
+        margin: 0;
+        padding: 12px;
+        border: 1px solid #8884;
+        border-radius: 8px;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+      button {
+        width: fit-content;
+        padding: 8px 12px;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <h1>WebKit sandbox postMessage repro</h1>
+      <p>
+        This app does not use a generated UI runtime. It just sends a raw
+        <code>ui/initialize</code> JSON-RPC request to its parent and waits for
+        the response.
+      </p>
+      <p class="status" id="status">Waiting to send ui/initialize...</p>
+      <button id="retry-button" type="button">Send ui/initialize again</button>
+      <pre id="log"></pre>
+    </div>
+    <script>
+      const statusNode = document.getElementById("status");
+      const logNode = document.getElementById("log");
+      const retryButton = document.getElementById("retry-button");
+
+      let attemptCount = 0;
+      let settled = false;
+      let timeoutId = null;
+      let pendingId = null;
+
+      function log(message, data) {
+        const line =
+          "[" + new Date().toLocaleTimeString() + "] " +
+          message +
+          (data ? " " + JSON.stringify(data, null, 2) : "");
+        console.log(line);
+        logNode.textContent += line + "\n\n";
+      }
+
+      function startInitializeAttempt() {
+        attemptCount += 1;
+        settled = false;
+        pendingId = "initialize-" + attemptCount;
+        statusNode.textContent =
+          "Sent ui/initialize attempt " +
+          attemptCount +
+          ". Waiting for JSON-RPC response...";
+
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+
+        const message = {
+          jsonrpc: "2.0",
+          id: pendingId,
+          method: "ui/initialize",
+          params: {
+            protocolVersion: "2026-01-26",
+            appInfo: {
+              name: "webkit-sandbox-postmessage-repro",
+              version: "1.0.0",
+            },
+            appCapabilities: {},
+          },
+        };
+
+        log("posting ui/initialize", message);
+        window.parent.postMessage(message, "*");
+
+        timeoutId = setTimeout(() => {
+          if (settled) return;
+          statusNode.textContent =
+            "Timed out waiting for ui/initialize response. This is the failure signal.";
+          log("timed out waiting for initialize response", {
+            pendingId,
+          });
+        }, 2500);
+      }
+
+      window.addEventListener("message", (event) => {
+        const message = event.data;
+        log("received message", {
+          origin: event.origin,
+          sourceIsParent: event.source === window.parent,
+          jsonrpc: message && message.jsonrpc,
+          id: message && message.id,
+          method: message && message.method,
+          hasResult: Boolean(message && message.result),
+          hasError: Boolean(message && message.error),
+        });
+
+        if (
+          message &&
+          message.jsonrpc === "2.0" &&
+          message.id === pendingId &&
+          message.result
+        ) {
+          settled = true;
+          if (timeoutId) {
+            clearTimeout(timeoutId);
+          }
+          statusNode.textContent =
+            "Received ui/initialize response. The handshake completed.";
+
+          window.parent.postMessage(
+            {
+              jsonrpc: "2.0",
+              method: "ui/notifications/initialized",
+              params: {},
+            },
+            "*",
+          );
+        }
+      });
+
+      retryButton.addEventListener("click", () => {
+        startInitializeAttempt();
+      });
+
+      startInitializeAttempt();
+    </script>
+  </body>
+</html>
